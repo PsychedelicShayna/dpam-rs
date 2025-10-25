@@ -7,7 +7,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::process::Command;
-use std::thread::sleep;
+use std::process::exit;
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Partition {
@@ -95,8 +95,6 @@ fn is_mounted(device: &str, expected: &str) -> bool {
 fn mount_partition(device: &str, mountpoint: &str, filesystem: &Option<String>) -> ah::Result<()> {
     // Ensure mountpoint/device exists.
 
-
-
     let mut cmd: Vec<&str> = vec!["sudo", "mount"];
 
     if let Some(fs) = filesystem {
@@ -167,9 +165,8 @@ fn ensure_mounted(config: &Config, alias: &str) -> ah::Result<PathBuf> {
 
     let device = device_opt.ok_or(ah::anyhow!("Device not found"))?;
     let mountpoint = PathBuf::from("/mnt/alias").join(&base);
-    fs::create_dir_all(&mountpoint)?;
 
-    dbg!(&mountpoint);
+    fs::create_dir_all(&mountpoint)?;
 
     let expected = mountpoint
         .to_str()
@@ -189,11 +186,20 @@ fn create_symlink(config: &Config, alias: &str) -> ah::Result<()> {
     }
 
     let full_path = get_full_path(config, alias).ok_or(ah::anyhow!("Full path not found"))?;
+    dbg!(&full_path);
+
     let sym_path = PathBuf::from("/mnt/sym").join(alias);
-    let _ = fs::create_dir_all(sym_path.parent().unwrap());
+    dbg!(&sym_path);
+
+    fs::create_dir_all(sym_path.parent().unwrap())?;
 
     if sym_path.exists() {
-        let _ = fs::remove_file(&sym_path);
+        fs::remove_file(&sym_path)?;
+    }
+
+    if sym_path.exists() {
+        eprintln!("Symlink path {} already exists", sym_path.display());
+        exit(1);
     }
 
     std::os::unix::fs::symlink(full_path, sym_path).map_err(|e| ah::anyhow!(e))?;
@@ -278,19 +284,36 @@ fn cmd_def(config: &mut Config, args: &[String]) {
 
 fn cmd_list(config: &Config) {
     println!(
-        "{:<15} {:<10} {:<8} {:<8} {:<10} {:<30} {:<30}",
-        "Alias", "Type", "Present", "Mounted", "Space", "Description", "Tags"
+        "{:<15} {:<10} {:<8} {:<8} {:<25} {:<30} {:<30} {:<30} {}",
+        "Alias",
+        "Type",
+        "Present",
+        "Mounted",
+        "Space",
+        "Description",
+        "Tags",
+        "Mountpoint",
+        "Device"
     );
 
-    for (alias, part) in &config.partitions {
-        let device = find_device_by_partuuid(&part.partuuid);
+    // Sortable hashmap 
+    let mut aliases: Vec<&String> = config.partitions.keys().collect();
+    aliases.sort();
 
+    for alias in aliases {
+        let part = &config.partitions[alias];
+
+        let device = find_device_by_partuuid(&part.partuuid);
         let present = if device.is_some() { "Yes" } else { "No" };
+
+        let space_for_sure = get_space(device.as_deref().unwrap_or("/dev/null"));
 
         let mut mounted = "No";
         let mut space = "N/A".to_string();
 
-        if let Some(dev) = device {
+        if let Some(dev) = &device {
+            space = get_space(&format!("/dev/{}", dev));
+
             if let Some(mp) = get_mountpoint(&dev) {
                 let expected = format!("/mnt/alias/{}", alias);
 
@@ -310,8 +333,17 @@ fn cmd_list(config: &Config) {
         let tags = part.tags.join(",");
 
         println!(
-            "{:<15} {:<10} {:<8} {:<8} {:<10} {:<30} {}",
-            alias, "part", present, mounted, space, desc, tags
+            "{:<15} {:<10} {:<8} {:<8} {:<25} {:<30} {:<30} {:<30} {}",
+            alias,
+            "part",
+            present,
+            mounted,
+            // space,
+            space_for_sure,
+            desc,
+            tags,
+            format!("/mnt/alias/{}", alias),
+            &device.unwrap_or("N/A".to_string())
         );
     }
 
@@ -342,8 +374,8 @@ fn cmd_list(config: &Config) {
         // let desc = sym.description.as_ref().unwrap_or(&String::new());
         let tags = sym.tags.join(",");
         println!(
-            "{:<15} {:<10} {:<8} {:<8} {:<10} {:<30} {}",
-            alias, "sym", present, mounted, space, desc, tags
+            "{:<15} {:<10} {:<8} {:<8} {:<25} {:<30} {:<30} {}",
+            alias, "sym", present, mounted, space, desc, tags, sym_path
         );
     }
 }
@@ -359,6 +391,7 @@ fn cmd_go(config: &Config, args: &[String]) {
         return;
     }
     let path: String;
+
     if config.symlinks.contains_key(alias) {
         if let Err(e) = create_symlink(config, alias) {
             println!("{}", e);
@@ -368,6 +401,7 @@ fn cmd_go(config: &Config, args: &[String]) {
     } else {
         path = format!("/mnt/alias/{}", alias);
     }
+
     println!("cd {}", path);
 }
 
@@ -437,16 +471,6 @@ fn cmd_rm(config: &mut Config, args: &[String]) {
 }
 
 fn main() -> io::Result<()> {
-
-    // Check if running with privileges to write. If not request them, and retain user environment
-    // variables.
-    //
-
-
-
-
-
-
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
         println!("Usage: dpam <def|list|go|m|u|rm> ...");
