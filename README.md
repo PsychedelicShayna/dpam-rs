@@ -1,5 +1,8 @@
 # DPAM (Disk Partition Auto Mount)
 
+The benefits partition UUID aliasing, as well as the point of symlink aliasing and this whole idea in general, is much more obvious when watching it in action.
+
+[![asciicast](https://asciinema.org/a/HqM3F2x5RQFCLcbJQopvgGISO.svg)](https://asciinema.org/a/HqM3F2x5RQFCLcbJQopvgGISO)
 
 This is a quirky little utility. It addresses a problem I have constantly, where upon restarting my system with around 6 disks inserted constantly (some internal, some external), they often have their names swapped around.
 
@@ -98,6 +101,3 @@ Attempting to `eval (dpam go steamgames)` while `/dev/sdf3` is unmounted, will a
 
 The lack of a `/` is what separates an alias to a partition vs an alias to a folder within a partition (via a symbolic link)
 
-The benefits partition UUID aliasing, as well as the point of symlink aliasing, is much more obvious when watching it in action.
-
-[![asciicast](https://asciinema.org/a/HqM3F2x5RQFCLcbJQopvgGISO.svg)](https://asciinema.org/a/HqM3F2x5RQFCLcbJQopvgGISO)
