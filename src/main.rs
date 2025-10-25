@@ -417,10 +417,11 @@ fn cmd_list(config: &Config) {
                 .and_then(|d| get_mountpoint(d))
                 .map_or("No".to_string(), |mp| {
                     if mp == mountpoint.to_str().unwrap_or_default() {
-                        "Yes".to_string()
+                        "Yes"
                     } else {
-                        format!("No (mounted {mp})")
+                        "No"
                     }
+                    .to_string()
                 });
 
         let space = device
@@ -488,7 +489,6 @@ fn cmd_go(config: &Config, args: &[String]) {
                     println!("Error creating symlink: {e}");
                     return;
                 }
-
 
                 // Change working directory of the shell
                 println!("cd /mnt/sym/{alias}");
